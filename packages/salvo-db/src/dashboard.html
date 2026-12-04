@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Local SALVO DB service dashboard">
+    <link rel="icon" type="image/svg+xml" href="/assets/salvo-db-dots.svg">
+    <title>SALVO DB | Dashboard</title>
+    <link rel="stylesheet" href="/dashboard.css">
+    <style>
+      .etag-display { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+      .etag-display code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+    </style>
+    <script src="/dashboard.js" defer></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="SALVO DB dashboard home">
+          <img class="brand-logo" src="/assets/salvo-db-dots.svg" alt="" width="34" height="34">
+          <span>SALVO <span class="brand-light">DB</span></span>
+        </a>
+        <a class="api-link" href="/v1/health">API health <span aria-hidden="true">↗</span></a>
+        <div class="topbar-auth" id="topbar-auth"></div>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="page-title">
+          <div class="intro-copy">
+            <p class="eyebrow">DATABASE / LOCAL INSTANCE</p>
+            <h1 id="page-title">SALVO DB dashboard</h1>
+            <p class="lede">Inspect the service and work with records in this database file.</p>
+          </div>
+          <div class="service-state" aria-live="polite">
+            <span class="state-label">SERVICE</span>
+            <span id="service-status" class="state-value">Connecting</span>
+            <button id="refresh-button" class="refresh-button" type="button">Refresh</button>
+          </div>
+        </section>
+
+        <section class="metrics" aria-label="Database summary">
+          <article class="metric">
+            <span class="metric-label">STORED RECORDS</span>
+            <strong id="entry-count" class="metric-value">—</strong>
+            <span class="metric-note">Current key count</span>
+          </article>
+          <article class="metric">
+            <span class="metric-label">DATABASE FILE</span>
+            <strong id="file-size" class="metric-value">—</strong>
+            <span class="metric-note">Append-only storage</span>
+          </article>
+          <article class="metric metric-api">
+            <span class="metric-label">HTTP API</span>
+            <strong class="metric-value">v1</strong>
+            <span class="metric-note">Loopback service</span>
+          </article>
+        </section>
+
+        <section class="workspace" aria-label="Record tools">
+          <article class="panel editor">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">KEY-VALUE STORE</p>
+                <h2>Record editor</h2>
+              </div>
+              <span class="panel-index">01 / 01</span>
+            </div>
+            <label for="record-key">Key</label>
+            <input id="record-key" name="key" autocomplete="off" spellcheck="false"
+              placeholder="for example, settings/theme">
+            <label for="record-value">Value <span class="label-note">UTF-8 text</span></label>
+            <textarea id="record-value" name="value" rows="8"
+              placeholder="Enter a value to write, or load a key to inspect it"></textarea>
+            <div class="editor-footer">
+              <p id="value-size" class="value-size">0 / 1 MiB</p>
+            <p id="etag-display" class="etag-display" hidden>ETag: <code id="etag-value"></code></p>
+              <div class="actions">
+                <button id="read-button" class="button button-quiet" type="button">Read</button>
+                <button id="delete-button" class="button button-quiet" type="button">Delete</button>
+                <button id="write-button" class="button button-primary" type="button">Write record</button>
+              </div>
+            </div>
+            <p id="operation-message" class="operation-message" role="status" aria-live="polite"></p>
+            <div id="overwrite-confirmation" class="overwrite-confirmation" role="group"
+              aria-labelledby="overwrite-title" hidden>
+              <p id="overwrite-title" class="overwrite-title">This key already has a value.</p>
+              <p class="overwrite-detail">Replace the stored value with the text above?</p>
+              <div class="overwrite-actions">
+                <button id="cancel-overwrite" class="button button-quiet" type="button">Keep existing</button>
+                <button id="confirm-overwrite" class="button button-danger" type="button">Replace value</button>
+              </div>
+            </div>
+          </article>
+
+          <aside class="panel guide">
+            <p class="eyebrow">AT A GLANCE</p>
+            <h2>One file. Direct access.</h2>
+            <p>Changes made here are written through the same versioned API used by database clients.</p>
+            <dl class="facts">
+              <div>
+                <dt>Storage</dt>
+                <dd>Single file</dd>
+              </div>
+              <div>
+                <dt>Maximum value</dt>
+                <dd>1 MiB</dd>
+              </div>
+              <div>
+                <dt>API endpoint</dt>
+                <dd><code>/v1/kv/&lt;key&gt;</code></dd>
+              </div>
+            </dl>
+            <a class="docs-link" href="/v1/health">View service health <span aria-hidden="true">→</span></a>
+          </aside>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>SALVO DB <span class="footer-divider">/</span> LOCAL DATABASE SERVICE</span>
+        <span>Data stays on this instance</span>
+      </footer>
+    </div>
+  </body>
+</html>

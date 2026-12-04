@@ -1,0 +1,63 @@
+﻿{
+  "name": "salvo-db",
+  "version": "0.2.0",
+  "description": "Single-file key-value database with SQL mode, local HTTP service.",
+  "type": "module",
+  "main": "./src/database.js",
+  "exports": {
+    ".": "./src/database.js",
+    "./server": "./src/server.js",
+    "./key-server": "./src/key-server.js",
+    "./auth": "./src/auth.js",
+    "./sql": "./src/sql.js",
+    "./jwt": "./src/jwt.js"
+  },
+  "bin": {
+    "salvo-db": "src/cli.js",
+    "salvo-db-key-server": "src/key-server.js"
+  },
+  "files": [
+    "assets",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "cli": "node src/cli.js",
+    "check": "node --check src/database.js && node --check src/server.js && node --check src/cli.js && node --check src/dashboard.js && node --check src/key-server.js && node --check src/auth.js && node --check src/sql.js && node --check src/jwt.js",
+    "test": "node --test",
+    "prepack": "npm run check && npm test",
+    "key-server": "node src/key-server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "database",
+    "key-value",
+    "embedded",
+    "single-file",
+    "encrypted",
+    "local",
+    "jwt",
+    "sql"
+  ],
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/salvo-db/salvo-db.git"
+  },
+  "author": "SALVO DB",
+  "bugs": {
+    "url": "https://github.com/salvo-db/salvo-db/issues"
+  }
+}
+
+
+

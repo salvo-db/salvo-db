@@ -1,0 +1,90 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "packages/salvo-db/package-lock.json"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./packages/salvo-db
+
+      - name: Run syntax check
+        run: npm run check
+        working-directory: ./packages/salvo-db
+
+      - name: Run tests
+        run: npm test
+        working-directory: ./packages/salvo-db
+
+  test-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "packages/salvo-db/package-lock.json"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./packages/salvo-db
+
+      - name: Initialize key and test CLI
+        run: |
+          npm run cli -- init
+          echo "CLI init works"
+        working-directory: ./packages/salvo-db
+        env:
+          SALVO_DB_FILE: ./salvo-test.db
+          SALVO_DB_KEY_FILE: ./salvo-test.db.key
+
+  test-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "packages/salvo-db/package-lock.json"
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: ./packages/salvo-db
+
+      - name: Start service and test endpoints
+        run: |
+          npm run cli -- init
+          node src/server.js &
+          SERVICE_PID=$!
+          sleep 2
+          curl -f http://127.0.0.1:7410/v1/health
+          curl -f http://127.0.0.1:7410/v1/stats
+          curl -X PUT -d "test" http://127.0.0.1:7410/v1/kv/test-key
+          curl -f http://127.0.0.1:7410/v1/kv/test-key
+          curl -X DELETE http://127.0.0.1:7410/v1/kv/test-key
+          kill $SERVICE_PID
+        working-directory: ./packages/salvo-db
+        env:
+          SALVO_DB_FILE: ./salvo-test.db
+          SALVO_DB_KEY_FILE: ./salvo-test.db.key
