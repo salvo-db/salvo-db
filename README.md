@@ -1,8 +1,15 @@
 # SALVO DB
 
-SALVO DB is a JavaScript ES module package for a single-file key-value database with SQL mode, local HTTP service, and Developer Console. It has no runtime npm dependencies.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Node.js >=22](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org/)
+[![npm](https://img.shields.io/badge/npm-0.2.0-blue.svg)](https://www.npmjs.com/package/salvo-db)
 
-The package is located at `packages/salvo-db` and is published as `salvo-db` on npm.
+SALVO DB is a JavaScript ES module package for a **single-file key-value database**
+with SQL mode, local HTTP service, and Developer Console. Zero runtime dependencies.
+
+---
+
+## Quick Start
 
 ```powershell
 npm install
@@ -10,22 +17,46 @@ npm run cli -- init
 npm start
 ```
 
-The package listens on `127.0.0.1:7410` and stores data in `salvo.db` in the current working directory. It stays running until stopped with Ctrl+C. Set `SALVO_DB_PORT` or `SALVO_DB_FILE` before starting to choose another port or database file.
+| Setting | Default | Override |
+|---------|---------|----------|
+| Port | `7410` | `SALVO_DB_PORT` |
+| Database file | `salvo.db` | `SALVO_DB_FILE` |
+| Dashboard | `http://127.0.0.1:7410/` | — |
 
-Open `http://127.0.0.1:7410/` for the local dashboard. It shows service health, entry count, and database file size, and lets you read, write, and delete UTF-8 text values. Dashboard writes capture the `ETag` on read and use `If-Match` for conditional writes, preventing lost updates from concurrent edits.
+---
 
 ## API Endpoints
 
-- `GET /v1/health` — service health check
-- `GET /v1/stats` — database statistics
-- `PUT /v1/kv/<url-encoded-key>` — write a value with raw bytes in request body
-- `GET /v1/kv/<url-encoded-key>` — read a value, returns an `ETag` header
-- `DELETE /v1/kv/<url-encoded-key>` — delete a key
-- `POST /v1/sql` (auth required) — SQL execution with `CREATE TABLE`, `INSERT`, `SELECT`, `DELETE FROM`, `DROP TABLE`
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/v1/health` | Service health check |
+| `GET` | `/v1/stats` | Database statistics |
+| `PUT` | `/v1/kv/<key>` | Write a value (raw bytes in body) |
+| `GET` | `/v1/kv/<key>` | Read a value (returns `ETag` header) |
+| `DELETE` | `/v1/kv/<key>` | Delete a key |
+| `POST` | `/v1/sql` | SQL execution *(auth required)* |
 
-## Conditional Writes (ETag / If-Match)
+### Conditional Writes (ETag / If-Match)
 
-`GET /v1/kv/<key>` returns an `ETag` header (a weak SHA-256 hash of the value). `PUT` with `If-Match: W/"<etag>"` succeeds only if the stored value still matches; returns `412 Precondition Failed` otherwise. `PUT` with `If-Match: *` requires the resource to exist.
+`GET /v1/kv/<key>` returns an `ETag` header (weak SHA-256 hash). Use it to prevent
+lost updates from concurrent clients:
+
+```bash
+# 1. Read and capture the ETag
+curl -i http://127.0.0.1:7410/v1/kv/notes
+# ETag: W/"abc123..."
+
+# 2. Write only if unchanged
+curl -X PUT http://127.0.0.1:7410/v1/kv/notes \
+  -H 'If-Match: W/"abc123..."' \
+  -d 'updated content'
+# 204 on success · 412 if someone else modified it first
+```
+
+> **Race condition prevention**: With `If-Match`, exactly one writer succeeds per
+> version; the others get `412` and can re-read and retry.
+
+---
 
 ## Package API
 
@@ -34,6 +65,7 @@ import { FileDatabase } from "salvo-db";
 
 await FileDatabase.initializeKey("./salvo.db");
 const database = await FileDatabase.open("./salvo.db");
+
 try {
   await database.put("greeting", Buffer.from("hello"));
   const value = await database.get("greeting");
@@ -43,17 +75,82 @@ try {
 }
 ```
 
+### Atomic Conditional Write
+
+```js
+const written = await database.putIf("greeting", Buffer.from("hi"), (current) => {
+  if (!current) return false;
+  return weakSha256(current) === expectedEtag;
+});
+```
+
+---
+
+## SQL Mode
+
+Authenticate first, then send SQL:
+
+```bash
+# Get a token
+POST /v1/auth/register  { "name": "alice", "password": "secret" }
+POST /v1/auth/login     { "name": "alice", "password": "secret" }
+# → { "token": "eyJ..." }
+
+# Execute SQL
+POST /v1/sql
+Authorization: Bearer <token>
+{ "query": "CREATE TABLE users (id INT, name TEXT);" }
+
+POST /v1/sql
+Authorization: Bearer <token>
+{ "query": "INSERT INTO users VALUES (1, 'Alice');" }
+
+POST /v1/sql
+Authorization: Bearer <token>
+{ "query": "SELECT * FROM users;" }
+```
+
+Supported: `CREATE TABLE`, `INSERT`, `SELECT`, `DELETE FROM`, `DROP TABLE`.
+
+---
+
+## Encryption
+
+Database records use **AES-256-GCM** with a fresh random nonce per record.
+The encryption key is stored separately — never in the database file.
+
+| Feature | Details |
+|---------|---------|
+| Algorithm | AES-256-GCM (authenticated encryption) |
+| Key storage | Separate key file (or remote key server) |
+| Init | `npm run cli -- init` |
+| Migration | Automatic on first open (v1 plaintext → encrypted) |
+| Backup | Copy both `salvo.db` and the key file |
+
+> Losing the key makes data unrecoverable. Back up both files together.
+
+---
+
+## Developer Console
+
+```powershell
+npm run cli
+```
+
+Interactive console with `status`, `inspect`, `put`, `get`, and confirmed `delete` commands.
+The dashboard is available at `http://127.0.0.1:7410/`.
+
+---
+
 ## Development
 
 ```powershell
-npm run check
-npm test
+npm run check   # Syntax check
+npm test        # Run tests
 ```
+
+---
 
 ## License
 
-MIT. See LICENSE in `packages/salvo-db` for details.
-
-## Trusted Publisher (npm)
-
-This package uses OpenID Connect (OIDC) for npm publishing. A GitHub Actions workflow at `.github/workflows/publish.yml` handles automated releases on new `main` releases.
+[MIT](LICENSE)
