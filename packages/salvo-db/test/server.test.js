@@ -314,10 +314,10 @@ test("Developer Console controls the running service through HTTP", async (t) =>
 
   const transcript = Buffer.concat(chunks).toString("utf8");
   assert.match(transcript, /DEVELOPER CONSOLE/);
-  assert.match(transcript, /Service: ok/);
+  assert.match(transcript, /● ONLINE/);
   assert.match(transcript, /Saved "greeting"/);
   assert.match(transcript, /"hello from the console"/);
-  assert.match(transcript, /Entries: 1/);
+  assert.match(transcript, /Entries\s+1/);
   assert.match(transcript, /Deleted "greeting"/);
 });
 
@@ -346,7 +346,7 @@ test("Developer Console starts its service and exposes the dashboard URL", async
   const transcript = Buffer.concat(chunks).toString("utf8");
   assert.match(transcript, /DASHBOARD/);
   assert.match(transcript, /http:\/\/127\.0\.0\.1:\d+\//);
-  assert.match(transcript, /Service: ok/);
+  assert.match(transcript, /● ONLINE/);
   assert.match(transcript, /Saved "greeting"/);
 
   const database = await FileDatabase.open(databasePath, { keyPath });

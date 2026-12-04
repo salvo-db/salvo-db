@@ -186,6 +186,11 @@ export class FileDatabase {
     return this.#values.size;
   }
 
+  async listKeys() {
+    await this.#assertKeyFileCurrent();
+    return Array.from(this.#values.keys()).sort();
+  }
+
   async get(key) {
     await this.#assertKeyFileCurrent();
     assertKey(key);

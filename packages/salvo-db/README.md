@@ -163,11 +163,19 @@ Key reference file:
 
 ## Developer Console
 
-```powershell
-npm run cli
-```
+Run `npm run cli` to start the database service and Developer Console together.
 
-Interactive console: `status`, `inspect`, `put`, `get`, confirmed `delete`.
+The console supports:
+- `status` — service health check
+- `stats` — database statistics (entries, file size)
+- `keys` — list all key names in the database
+- `inspect` — file diagnostics
+- `get <key>` — read a value
+- `put <key> <text>` — write UTF-8 text
+- `delete <key>` — delete a value (asks to confirm)
+- `exit / quit` — close the console
+- `--version` / `-v` — print the version
+
 Dashboard at `http://127.0.0.1:7410/` while console is running.
 
 ---

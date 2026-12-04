@@ -3,17 +3,35 @@ import { createInterface } from "node:readline";
 import { createInterface as createPromptInterface } from "node:readline/promises";
 import { randomBytes, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
-import { resolve } from "node:path";
+import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startDatabaseServer } from "./server.js";
 import { EncryptionKeyMissingError, FileDatabase } from "./database.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const packageJsonUrl = new URL("../package.json", import.meta.url);
+
+async function readVersion() {
+  try {
+    const pkg = JSON.parse((await readFile(packageJsonUrl, "utf8")).replace(/^\uFEFF/, ""));
+    return pkg.version ?? "0.0.0";
+  } catch {
+    return "0.0.0";
+  }
+}
 
 const colors = {
   orange: "\u001b[38;5;208m",
   bold: "\u001b[1m",
   muted: "\u001b[38;5;244m",
+  cyan: "\u001b[36m",
+  green: "\u001b[32m",
+  purple: "\u001b[35m",
   red: "\u001b[31m",
+  yellow: "\u001b[33m",
+  white: "\u001b[37m",
   reset: "\u001b[0m",
 };
 
@@ -87,22 +105,33 @@ function renderWelcome(databasePath, baseUrl, color, terminalWidth) {
   ].join("\n");
 }
 
-function renderHelp(color) {
+function renderHelp(color, version) {
   const command = (name, description) =>
-    `  ${paint(name.padEnd(28), colors.orange, color)}${description}`;
+    `  ${paint(name.padEnd(22), colors.cyan, color)}${paint("·", colors.muted, color)} ${description}`;
 
   return [
     "",
-    paint("DEVELOPER COMMANDS", colors.bold, color),
-    command("help", "Show available commands"),
-    command("status", "Check the local database service"),
-    command("inspect", "Show database file diagnostics"),
-    command("put <key> <text>", "Write UTF-8 text"),
+    paint("╭─ SALVO DB DEVELOPER CONSOLE", `${colors.orange}${colors.bold}`, color),
+    paint(`│  Version ${version} · Single-file key-value store`, colors.muted, color),
+    paint("╰─", colors.muted, color),
+    "",
+    paint("COMMANDS", colors.bold, color),
+    command("help", "Show this help"),
+    command("status", "Service health check"),
+    command("stats", "Database statistics (entries, size)"),
+    command("keys", "List all key names"),
+    command("inspect", "File diagnostics"),
     command("get <key>", "Read a value"),
-    command("delete <key>", "Delete a value after confirmation"),
-    command("exit", "Close the console"),
+    command("put <key> <text>", "Write UTF-8 text"),
+    command("delete <key>", "Delete a value (asks to confirm)"),
+    command("exit / quit", "Close the console"),
     "",
   ].join("\n");
+}
+
+function renderBanner(title, color) {
+  const bar = paint("─".repeat(52), colors.orange, color);
+  return `\n${bar}\n  ${paint(title, `${colors.bold}${colors.cyan}`, color)}\n${bar}\n`;
 }
 
 function splitCommand(line) {
@@ -172,6 +201,7 @@ export async function runCli(options = {}) {
       output.isTTY === true &&
       process.env.NO_COLOR === undefined &&
       process.env.TERM !== "dumb");
+  const version = await readVersion();
 
   const terminal = createInterface({
     input,
@@ -187,7 +217,7 @@ export async function runCli(options = {}) {
 
   try {
     output.write(renderWelcome(databasePath, baseUrl, color, terminalWidth));
-    output.write(`${renderHelp(color)}\n`);
+    output.write(`${renderHelp(color, version)}\n`);
 
     while (true) {
       const line = await ask("salvodb-dev> ");
@@ -205,22 +235,52 @@ export async function runCli(options = {}) {
 
       try {
         if (command === "help") {
-          output.write(renderHelp(color));
+          output.write(`${renderHelp(color, version)}\n`);
+        } else if (command === "version" || command === "--version" || command === "-v") {
+          output.write(`\n  SALVO DB v${version}\n`);
         } else if (command === "status") {
           const response = await request(baseUrl, "/v1/health");
           const health = await response.json();
+          const ok = health.status === "ok";
           output.write(
-            `\n  Service: ${health.status}\n` +
-              `  Database: ${health.storage}\n` +
-              `  API: ${health.api}\n`,
+            `\n${renderBanner("SERVICE STATUS", color)}` +
+              `  ${paint("Status", colors.cyan, color)}    ${paint(ok ? "● ONLINE" : "● OFFLINE", ok ? colors.green : colors.red, color)}\n` +
+              `  ${paint("Service", colors.cyan, color)}   ${health.service ?? "salvo-db"}\n` +
+              `  ${paint("Storage", colors.cyan, color)}   ${health.storage ?? "single-file"}\n` +
+              `  ${paint("API", colors.cyan, color)}       ${health.api ?? "v1"}\n`,
           );
+        } else if (command === "stats") {
+          const response = await request(baseUrl, "/v1/stats");
+          const stats = await response.json();
+          output.write(
+            `\n${renderBanner("DATABASE STATISTICS", color)}` +
+              `  ${paint("File", colors.cyan, color)}       ${databasePath}\n` +
+              `  ${paint("Entries", colors.cyan, color)}    ${paint(String(stats.entries), colors.bold, color)}\n` +
+              `  ${paint("File size", colors.cyan, color)}  ${formatBytes(stats.databaseBytes)}\n`,
+          );
+        } else if (command === "keys" || command === "list-keys" || command === "ls") {
+          const response = await request(baseUrl, "/v1/keys");
+          const result = await response.json();
+          const keys = result.keys ?? [];
+          output.write(`\n${renderBanner("ALL KEYS", color)}`);
+          if (keys.length === 0) {
+            output.write(`  ${paint("No keys in database.", colors.muted, color)}\n`);
+          } else {
+            output.write(`  ${paint(`Total: ${result.count}`, colors.muted, color)}\n`);
+            for (const key of keys) {
+              output.write(`  ${paint("▸", colors.orange, color)} ${paint(JSON.stringify(key), colors.white, color)}\n`);
+            }
+          }
+          output.write("\n");
         } else if (command === "inspect" || command === "debug") {
           const response = await request(baseUrl, "/v1/stats");
           const stats = await response.json();
           output.write(
-            `\n  Database file: ${JSON.stringify(databasePath)}\n` +
-              `  Entries: ${stats.entries}\n` +
-              `  File size: ${stats.databaseBytes} bytes\n`,
+            `\n${renderBanner("FILE DIAGNOSTICS", color)}` +
+              `  ${paint("Database file", colors.cyan, color)}  ${databasePath}\n` +
+              `  ${paint("Entries", colors.cyan, color)}         ${stats.entries}\n` +
+              `  ${paint("File size", colors.cyan, color)}       ${formatBytes(stats.databaseBytes)}\n` +
+              `  ${paint("Encryption", colors.cyan, color)}      ${paint("AES-256-GCM", colors.green, color)}\n`,
           );
         } else if (command === "put") {
           const separator = args.search(/\s/);
@@ -235,7 +295,7 @@ export async function runCli(options = {}) {
             `/v1/kv/${encodeURIComponent(key)}`,
             { method: "PUT", body: Buffer.from(value, "utf8") },
           );
-          output.write(`\n  Saved ${JSON.stringify(key)} (${value.length} text units).\n`);
+          output.write(`\n  ${paint("✓", colors.green, color)} Saved ${paint(JSON.stringify(key), colors.cyan, color)} (${value.length} text units).\n`);
           await response.body?.cancel();
         } else if (command === "get") {
           const key = args.trim();
@@ -248,7 +308,11 @@ export async function runCli(options = {}) {
             `/v1/kv/${encodeURIComponent(key)}`,
           );
           const value = Buffer.from(await response.arrayBuffer());
-          output.write(`\n  Value (${value.byteLength} bytes): ${JSON.stringify(value.toString("utf8"))}\n`);
+          output.write(
+            `\n  ${paint("Key", colors.cyan, color)}    ${JSON.stringify(key)}\n` +
+              `  ${paint("Bytes", colors.cyan, color)}  ${value.byteLength}\n` +
+              `  ${paint("Value", colors.cyan, color)}  ${JSON.stringify(value.toString("utf8"))}\n`,
+          );
         } else if (command === "delete") {
           const key = args.trim();
           if (key.length === 0) {
@@ -265,7 +329,7 @@ export async function runCli(options = {}) {
             await request(baseUrl, `/v1/kv/${encodeURIComponent(key)}`, {
               method: "DELETE",
             });
-            output.write(`\n  Deleted ${JSON.stringify(key)}.\n`);
+            output.write(`\n  ${paint("✓", colors.green, color)} Deleted ${paint(JSON.stringify(key), colors.cyan, color)}.\n`);
           }
         } else {
           output.write(
@@ -324,8 +388,14 @@ async function main() {
       "SALVO DB Developer Console\n\n" +
         "`salvo-db init` configures the local encryption key.\n" +
         "`npm run cli` starts the database service and console together.\n" +
-        "`npm start` runs the service without the console.\n",
+        "`npm start` runs the service without the console.\n" +
+        "`--version` or `-v` prints the version.\n",
     );
+    return;
+  }
+  if (args.includes("--version") || args.includes("-v")) {
+    const version = await readVersion();
+    process.stdout.write(`\n  SALVO DB v${version}\n`);
     return;
   }
 
@@ -349,6 +419,17 @@ function localAddresses() {
     }
   }
   return [...new Set(out)];
+}
+
+function formatBytes(bytes) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = Number(bytes);
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex++;
+  }
+  return `${size.toFixed(unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`;
 }
 
 async function initializeEncryptionInteractively() {

@@ -277,6 +277,24 @@ async function routeRequest(request, response, database, auth, sql) {
     return;
   }
 
+  // Keys endpoint (public) — list all key names
+  if (url.pathname === "/v1/keys") {
+    if (request.method !== "GET") {
+      request.resume();
+      response.setHeader("allow", "GET");
+      sendJson(response, 405, {
+        error: { code: "method_not_allowed", message: "Use GET to list keys." },
+      });
+      return;
+    }
+    const keys = await database.listKeys();
+    sendJson(response, 200, {
+      count: keys.length,
+      keys,
+    });
+    return;
+  }
+
   // Auth routes (public)
   if (url.pathname === "/v1/auth/register") {
     if (request.method !== "POST") {
