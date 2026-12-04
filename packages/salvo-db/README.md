@@ -1,6 +1,6 @@
 ﻿# SALVO DB
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: Custom](https://img.shields.io/badge/License-Custom-yellow.svg)](LICENSE)
 [![Node.js >=22](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org/)
 [![npm](https://img.shields.io/badge/npm-0.2.0-blue.svg)](https://www.npmjs.com/package/salvo-db)
 
@@ -183,4 +183,4 @@ npm test        # Run tests
 
 ## License
 
-[MIT](LICENSE)
+[Custom SALVO DB license](LICENSE)
