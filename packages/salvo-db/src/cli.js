@@ -68,7 +68,7 @@ function fit(value, width) {
   return `${characters.slice(0, Math.max(0, width - 3)).join("")}...`;
 }
 
-function renderWelcome(databasePath, baseUrl, color, terminalWidth) {
+function renderWelcome(databasePath, baseUrl, color, terminalWidth, mode) {
   const width = Math.max(30, Math.min(76, terminalWidth - 2));
   const sidePanel = [
     paint("SALVO DB", `${colors.orange}${colors.bold}`, color),
@@ -79,9 +79,10 @@ function renderWelcome(databasePath, baseUrl, color, terminalWidth) {
     "SERVICE   LOCAL",
     "DASHBOARD AVAILABLE",
   ];
+  const modeLabel = mode === "sql" ? "SQL" : "KV";
   const mark = width >= 64
     ? logoRows.map((row, index) =>
-        `${paint(row.padEnd(28), colors.orange, color)}  ${sidePanel[index] ?? ""}`,
+        `${paint(row.padEnd(28), colors.orange, color)}  ${sidePanel[index] ?? ""}  ${paint(modeLabel, colors.purple, color)}`,
       )
     : [
         ...logoRows.map((row) => paint(row, colors.orange, color)),
@@ -106,17 +107,11 @@ function renderWelcome(databasePath, baseUrl, color, terminalWidth) {
   ].join("\n");
 }
 
-function renderHelp(color, version) {
+function renderHelp(color, version, mode) {
   const command = (name, description) =>
     `  ${paint(name.padEnd(22), colors.cyan, color)}${paint("·", colors.muted, color)} ${description}`;
 
-  return [
-    "",
-    paint("╭─ SALVO DB DEVELOPER CONSOLE", `${colors.orange}${colors.bold}`, color),
-    paint(`│  Version ${version} · Single-file key-value store`, colors.muted, color),
-    paint("╰─", colors.muted, color),
-    "",
-    paint("COMMANDS", colors.bold, color),
+  const kvCommands = [
     command("help", "Show this help"),
     command("status", "Service health check"),
     command("stats", "Database statistics (entries, size)"),
@@ -126,6 +121,25 @@ function renderHelp(color, version) {
     command("put <key> <text>", "Write UTF-8 text"),
     command("delete <key>", "Delete a value (asks to confirm)"),
     command("exit / quit", "Close the console"),
+  ];
+
+  const sqlCommands = [
+    command("sql <query>", "Execute SQL query (mode requires auth or SQL mode)"),
+  ];
+
+  const allCommands = kvCommands;
+  if (mode === "sql") {
+    allCommands.push(...sqlCommands);
+  }
+
+  return [
+    "",
+    paint("╭─ SALVO DB DEVELOPER CONSOLE", `${colors.orange}${colors.bold}`, color),
+    paint(`│  Version ${version} · Single-file key-value store`, colors.muted, color),
+    paint("╰─", colors.muted, color),
+    "",
+    paint("COMMANDS", colors.bold, color),
+    ...allCommands,
     "",
   ].join("\n");
 }
@@ -203,6 +217,7 @@ export async function runCli(options = {}) {
       process.env.NO_COLOR === undefined &&
       process.env.TERM !== "dumb");
   const version = await readVersion();
+  const mode = await loadMode(databasePath);
 
   const terminal = createInterface({
     input,
@@ -217,8 +232,8 @@ export async function runCli(options = {}) {
   };
 
   try {
-    output.write(renderWelcome(databasePath, baseUrl, color, terminalWidth));
-    output.write(`${renderHelp(color, version)}\n`);
+    output.write(renderWelcome(databasePath, baseUrl, color, terminalWidth, mode));
+    output.write(`${renderHelp(color, version, mode)}\n`);
 
     while (true) {
       const line = await ask("salvodb-dev> ");
@@ -332,6 +347,33 @@ export async function runCli(options = {}) {
             });
             output.write(`\n  ${paint("✓", colors.green, color)} Deleted ${paint(JSON.stringify(key), colors.cyan, color)}.\n`);
           }
+        } else if (command === "sql") {
+          const query = args.trim();
+          if (query.length === 0) {
+            output.write("\n  Usage: sql <query>\n");
+            continue;
+          }
+          const response = await request(baseUrl, "/v1/sql", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ query }),
+          });
+          const result = await response.json();
+          output.write(`\n${renderBanner("SQL RESULT", color)}`);
+          if (result.ok !== undefined) {
+            output.write(`  ${paint("OK", colors.green, color)} ${result.message ?? ""}\n`);
+          }
+          if (result.rows !== undefined && Array.isArray(result.rows)) {
+            if (result.rows.length === 0) {
+              output.write(`  ${paint("No rows.", colors.muted, color)}\n`);
+            } else {
+              for (const row of result.rows) {
+                output.write(`  ${paint(JSON.stringify(row), colors.white, color)}\n`);
+              }
+            }
+            output.write(`  ${paint("Rows:", colors.muted, color)} ${result.rows.length}\n`);
+          }
+          output.write("\n");
         } else {
           output.write(
             `\n  ${paint(`Unknown command: ${JSON.stringify(command)}`, colors.red, color)}. Try "help".\n`,
