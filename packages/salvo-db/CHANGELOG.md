@@ -1,3 +1,22 @@
+# SALVO DB Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [0.3.4] - 2026-12-05
+
+### Fixed
+
+- **Null keyword handling in INSERT**: `INSERT INTO t VALUES (..., null)` now stores actual JSON `null` instead of the string `"null"`
+- **Schema type enforcement on INSERT**: Values are validated against declared column types (INTEGER, TEXT, REAL, BOOLEAN); non-matching values throw `400 type_error`
+- **BigInt exact-precision arithmetic**: `SELECT` expressions with large integers produce exact results instead of floating-point approximation (e.g. `SELECT 999999999999999999 * 999999999999999999` no longer yields `1e+36`)
+
+### Added
+
+- **BigInt literal parsing**: Integer literals exceeding `Number.MAX_SAFE_INTEGER` are parsed as BigInt for exact arithmetic
+- **Server-side BigInt-safe JSON serialization**: BigInt values are serialized as exact digit strings in HTTP responses
+
+---
+
 ## [0.3.3] - 2026-12-05
 
 ### Fixed
@@ -97,15 +116,3 @@
 - SQL endpoint (placeholder)
 
 ---
-
-## [0.1.6] - 2026-XX-XX
-
-- Initial release with encrypted single-file key-value store
-- Local HTTP service with dashboard
-- AES-256-GCM encryption with split-key support
-- Developer Console CLI
-- SQL endpoint (placeholder)
-
----
-
-*This project follows [Keep a Changelog](https://keepachangelog.com/) formatting.*

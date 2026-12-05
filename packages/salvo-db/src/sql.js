@@ -58,8 +58,13 @@ function tokenizeExpression(expr) {
     }
     const num = remaining.slice(i).match(/^(\d+\.?\d*)/);
     if (num) {
-      tokens.push({ kind: "number", value: Number(num[1]) });
-      i += num[1].length;
+      const raw = num[1];
+      // Parse as BigInt if integer and exceeds safe integer range
+      const isInteger = !raw.includes(".");
+      const safeMax = BigInt(Number.MAX_SAFE_INTEGER);
+      const asBigInt = isInteger && BigInt(raw) > safeMax;
+      tokens.push({ kind: asBigInt ? "bigint" : "number", value: asBigInt ? BigInt(raw) : Number(raw) });
+      i += raw.length;
       continue;
     }
     const str = remaining.slice(i).match(/^('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/);
@@ -93,7 +98,7 @@ function tokenizeExpression(expr) {
 function parseFactor(tokens, pos) {
   if (pos >= tokens.length) throw new SqlError(400, "unsupported_expression", "Unexpected end of expression.");
   const token = tokens[pos];
-  if (token.kind === "number" || token.kind === "string") {
+  if (token.kind === "number" || token.kind === "string" || token.kind === "bigint") {
     return { value: token.value, next: pos + 1 };
   }
   if (token.kind === "literal") {
@@ -109,10 +114,31 @@ function parseFactor(tokens, pos) {
   }
   if (token.kind === "operator" && (token.value === "+" || token.value === "-")) {
     const result = parseFactor(tokens, pos + 1);
+    if (typeof result.value === "bigint") {
+      return { value: token.value === "-" ? -result.value : result.value, next: result.next };
+    }
     const value = token.value === "-" ? -result.value : result.value;
     return { value, next: result.next };
   }
   throw new SqlError(400, "unsupported_expression", `Expected a value at position ${pos}.`);
+}
+
+function toNumericPair(left, right) {
+  // Returns [left, right] as a numeric pair, coercing to BigInt when either
+  // operand is BigInt so that integer arithmetic keeps exact precision.
+  if (typeof left === "bigint" || typeof right === "bigint") {
+    const leftIsInt = typeof left === "bigint" || (typeof left === "number" && Number.isInteger(left));
+    const rightIsInt = typeof right === "bigint" || (typeof right === "number" && Number.isInteger(right));
+    if (leftIsInt && rightIsInt) {
+      return [typeof left === "bigint" ? left : BigInt(left), typeof right === "bigint" ? right : BigInt(right)];
+    }
+    // Non-integer operand present: fall back to Number arithmetic
+    return [
+      typeof left === "bigint" ? Number(left) : left,
+      typeof right === "bigint" ? Number(right) : right,
+    ];
+  }
+  return [left, right];
 }
 
 function parseTerm(tokens, pos) {
@@ -120,11 +146,20 @@ function parseTerm(tokens, pos) {
   while (result.next < tokens.length && tokens[result.next].kind === "operator" && /^[*/%]$/.test(tokens[result.next].value)) {
     const op = tokens[result.next].value;
     const right = parseFactor(tokens, result.next + 1);
-    if (op === "*") result.value *= right.value;
-    else if (op === "/") {
-      if (right.value === 0) throw new SqlError(400, "unsupported_expression", "Division by zero.");
-      result.value /= right.value;
-    } else result.value %= right.value;
+    const [left, rightNum] = toNumericPair(result.value, right.value);
+    if (typeof left === "bigint") {
+      if (op === "*") result.value = left * rightNum;
+      else if (op === "/") {
+        if (rightNum === 0n) throw new SqlError(400, "unsupported_expression", "Division by zero.");
+        result.value = left / rightNum;
+      } else result.value = left % rightNum;
+    } else {
+      if (op === "*") result.value = left * rightNum;
+      else if (op === "/") {
+        if (rightNum === 0) throw new SqlError(400, "unsupported_expression", "Division by zero.");
+        result.value = left / rightNum;
+      } else result.value = left % rightNum;
+    }
     result.next = right.next;
   }
   return result;
@@ -135,8 +170,14 @@ function parseAdditive(tokens, pos) {
   while (result.next < tokens.length && tokens[result.next].kind === "operator" && /^[+-]$/.test(tokens[result.next].value)) {
     const op = tokens[result.next].value;
     const right = parseTerm(tokens, result.next + 1);
-    if (op === "+") result.value += right.value;
-    else result.value -= right.value;
+    const [left, rightNum] = toNumericPair(result.value, right.value);
+    if (typeof left === "bigint") {
+      if (op === "+") result.value = left + rightNum;
+      else result.value = left - rightNum;
+    } else {
+      if (op === "+") result.value = left + rightNum;
+      else result.value = left - rightNum;
+    }
     result.next = right.next;
   }
   return result;
@@ -162,6 +203,14 @@ function stripOuterParens(value) {
   return trimmed;
 }
 
+// Serializes JSON while preserving BigInt values as their exact digit strings
+function safeStringify(value) {
+  return JSON.stringify(value, (_key, value) => {
+    if (typeof value === "bigint") return value.toString();
+    return value;
+  });
+}
+
 function parseLiteral(value) {
   const trimmed = value.trim();
   // String literal (single-quoted)
@@ -169,15 +218,58 @@ function parseLiteral(value) {
       (trimmed.startsWith('"') && trimmed.endsWith('"'))) {
     return trimmed.slice(1, -1);
   }
-  // Number
+  // Number (integer or floating-point)
   if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
-    return Number(trimmed);
+    const num = Number(trimmed);
+    // Return BigInt for large integers to avoid precision loss
+    if (!trimmed.includes(".") && Math.abs(num) > Number.MAX_SAFE_INTEGER) {
+      return BigInt(trimmed);
+    }
+    return num;
   }
   // Boolean / null
-  if (/^(true|false|null)$/i.test(trimmed)) {
-    return trimmed.toLowerCase();
-  }
+  if (/^true$/i.test(trimmed)) return true;
+  if (/^false$/i.test(trimmed)) return false;
+  if (/^null$/i.test(trimmed)) return null;
   return trimmed;
+}
+
+function enforceType(col, value) {
+  if (value === null || value === undefined) return null;
+  const type = col.type.toUpperCase();
+  switch (type) {
+    case "INTEGER": case "INT": case "SMALLINT": case "BIGINT":
+      if (typeof value === "bigint") return value;
+      if (typeof value === "number" && Number.isInteger(value)) return value;
+      if (typeof value === "string") {
+        if (/^-?\d+$/.test(value)) {
+          const n = Number(value);
+          if (Math.abs(n) > Number.MAX_SAFE_INTEGER) return BigInt(value);
+          return n;
+        }
+      }
+      throw new SqlError(400, "type_error",
+        `Column "${col.name}" is type ${col.type} but received non-integer value: ${safeStringify(value)}`);
+    case "TEXT": case "VARCHAR": case "CHARACTER": case "CHAR":
+      if (typeof value === "string") return value;
+      throw new SqlError(400, "type_error",
+        `Column "${col.name}" is type ${col.type} but received non-text value: ${safeStringify(value)}`);
+    case "REAL": case "FLOAT": case "DOUBLE": case "DOUBLE PRECISION":
+      if (typeof value === "number") return value;
+      if (typeof value === "bigint") return Number(value);
+      if (typeof value === "string") {
+        const n = Number(value);
+        if (!Number.isNaN(n)) return n;
+      }
+      throw new SqlError(400, "type_error",
+        `Column "${col.name}" is type ${col.type} but received non-numeric value: ${safeStringify(value)}`);
+    case "BOOLEAN": case "BOOL":
+      if (typeof value === "boolean") return value;
+      throw new SqlError(400, "type_error",
+        `Column "${col.name}" is type ${col.type} but received non-boolean value: ${safeStringify(value)}`);
+    default:
+      return value;
+  }
 }
 
 export function createSql(database) {
@@ -221,9 +313,10 @@ export function createSql(database) {
         let index = indexRaw ? Number(indexRaw.toString("utf8")) : 0;
         const row = {};
         cols.forEach((col, i) => {
-          row[col.name] = values[i] !== undefined ? values[i] : null;
+          const rawValue = values[i] !== undefined ? values[i] : null;
+          row[col.name] = enforceType(col, rawValue);
         });
-        await database.put(rowKey(table, index), Buffer.from(JSON.stringify(row)));
+        await database.put(rowKey(table, index), Buffer.from(safeStringify(row)));
         index += 1;
         await database.put(rowIndexKey(table), Buffer.from(String(index)));
         return { ok: true, message: `Inserted 1 row into "${table}".`, rows: 1 };

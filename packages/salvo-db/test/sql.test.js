@@ -57,6 +57,67 @@ test("createSql executes basic table operations", async (t) => {
   await database.close();
 });
 
+test("createSql enforces schema types on INSERT", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  // Create table with typed columns
+  await execute("CREATE TABLE users (id INTEGER, name TEXT, email TEXT)");
+
+  // Valid INSERT with integer id and string values
+  let result = await execute("INSERT INTO users VALUES (1, 'Alice', 'alice@example.com')");
+  assert.equal(result.ok, true);
+
+  // Insert null values - stores real null, not string "null"
+  result = await execute("INSERT INTO users VALUES (2, null, null)");
+  assert.equal(result.ok, true);
+
+  // Verify real null via SELECT
+  result = await execute("SELECT * FROM users");
+  assert.equal(result.rows[1].row.name, null);
+  assert.equal(result.rows[1].row.email, null);
+
+  // Type enforcement: string into INTEGER column throws error
+  await assert.rejects(
+    execute("INSERT INTO users VALUES ('x', 'Bob', null)"),
+    (e) => e.code === "type_error",
+  );
+
+  // Type enforcement: non-string into TEXT column throws error
+  await assert.rejects(
+    execute("INSERT INTO users VALUES (3, 123, null)"),
+    (e) => e.code === "type_error",
+  );
+
+  await database.close();
+});
+
+test("createSql evaluates BigInt expressions with exact precision", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  // BigInt multiplication - exact result (BigInt literal preserved)
+  let result = await execute("SELECT 999999999999999999 * 999999999999999999");
+  assert.equal(result.ok, true);
+  assert.equal(result.rows[0]["999999999999999999 * 999999999999999999"], 999999999999999998000000000000000001n);
+
+  // BigInt addition
+  result = await execute("SELECT 999999999999999999 + 1");
+  assert.equal(result.ok, true);
+  assert.equal(result.rows[0]["999999999999999999 + 1"], 1000000000000000000n);
+
+  // Small int arithmetic still works as Number
+  result = await execute("SELECT 1 + 2");
+  assert.deepEqual(result.rows[0], { "1 + 2": 3 });
+
+  // Division by zero guard
+  await assert.rejects(execute("SELECT 1 / 0"), (e) => e.code === "unsupported_expression");
+
+  await database.close();
+});
+
 test("createSql executes constant SELECT expressions without FROM", async (t) => {
   const { database } = await createHarness(t);
   const sql = createSql(database);

@@ -182,7 +182,7 @@ function extractBearerToken(request) {
 }
 
 function sendJson(response, status, value) {
-  const body = Buffer.from(JSON.stringify(value));
+  const body = Buffer.from(JSON.stringify(value, bigIntToString));
   response.writeHead(status, {
     "cache-control": "no-store",
     "content-type": "application/json; charset=utf-8",
@@ -193,6 +193,11 @@ function sendJson(response, status, value) {
     "vary": "Origin",
   });
   response.end(body);
+}
+
+function bigIntToString(_key, value) {
+  if (typeof value === "bigint") return value.toString();
+  return value;
 }
 
 async function routeRequest(request, response, database, auth, sql) {
