@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { DatabaseWriteError, EncryptionKeyUnavailableError, FileDatabase } from "./database.js";
 import { createAuth, AuthError } from "./auth.js";
 import { createSql, SqlError } from "./sql.js";
+import { loadMode } from "./mode.js";
 
 export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 7410;
@@ -49,6 +50,8 @@ export async function startDatabaseServer(options = {}) {
     keyPath: options.keyPath ?? process.env.SALVO_DB_KEY_FILE,
   });
   database.users = database.users ?? [];
+  const mode = await loadMode(databasePath);
+  database.mode = mode;
 
   const auth = createAuth(database, { secret: options.secret });
   const sql = createSql(database);
@@ -273,6 +276,7 @@ async function routeRequest(request, response, database, auth, sql) {
     sendJson(response, 200, {
       entries,
       databaseBytes: info.size,
+      mode: database.mode ?? "kv",
     });
     return;
   }
@@ -363,7 +367,7 @@ async function routeRequest(request, response, database, auth, sql) {
       }
       authenticated = true;
     }
-    if (!authenticated) {
+    if (!authenticated && database.mode !== "sql") {
       // SQL without auth: just return not-implemented since SQL mode isn't active without auth
       sendJson(response, 501, { error: { code: "sql_not_implemented", message: "SQL mode requires authentication. Use /v1/auth/login or /v1/auth/register first." } });
       return;

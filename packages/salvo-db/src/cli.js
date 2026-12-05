@@ -9,6 +9,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DEFAULT_PORT, startDatabaseServer } from "./server.js";
 import { EncryptionKeyMissingError, FileDatabase } from "./database.js";
+import { loadMode, saveMode } from "./mode.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const packageJsonUrl = new URL("../package.json", import.meta.url);
@@ -508,17 +509,41 @@ async function initializeEncryptionInteractively() {
       options.splitKey = { type: "salvo-db-key-ref", version: 1, url, keyId: resolvedKeyId, token: tokenValue, experimental: "split-key" };
     }
 
+    const existingMode = await loadMode(databasePath);
+    let modeChoice;
+    try {
+      while (modeChoice !== "1" && modeChoice !== "2") {
+        modeChoice = (await prompts.question(
+          "\nChoose database mode:\n" +
+            "1) Key-value (KV) mode (recommended)\n" +
+            "2) SQL mode (experimental)\n" +
+            `Choose [${existingMode === "sql" ? "2" : "1"}]: `,
+        )).trim();
+        if (modeChoice.length === 0) {
+          modeChoice = existingMode === "sql" ? "2" : "1";
+        }
+        if (modeChoice !== "1" && modeChoice !== "2") {
+          process.stdout.write("Choose 1 or 2.\n");
+        }
+      }
+    } catch {
+      modeChoice = "1"; // default to KV if stdin is closed / non-interactive
+    }
+    await saveMode(databasePath, modeChoice === "2" ? "sql" : "kv");
+
     const result = await FileDatabase.initializeKey(databasePath, options);
     const keyPath = typeof result === "string" ? result : result.keyPath;
+    const modeLabel = modeChoice === "2" ? "SQL" : "KV";
     if (choice === "3") {
       process.stdout.write(
         `\nSplit-key reference configured at ${JSON.stringify(keyPath)}.\n` +
-          "The database server will fetch the key from the configured key server. Keep the key server secure and backed up.\n\n",
+          `Mode: ${modeLabel}. The database server will fetch the key from the configured key server.\n` +
+          "Keep the key server secure and backed up.\n\n",
       );
     } else {
       process.stdout.write(
         `\nEncryption key configured at ${JSON.stringify(keyPath)}.\n` +
-          "Back up this key securely. It cannot be recovered if lost.\n\n",
+          `Mode: ${modeLabel}. Back up this key securely. It cannot be recovered if lost.\n\n`,
       );
     }
   } finally {

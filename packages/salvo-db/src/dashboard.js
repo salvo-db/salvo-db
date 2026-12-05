@@ -11,6 +11,8 @@ const messageElement = document.querySelector("#operation-message");
 const overwriteConfirmation = document.querySelector("#overwrite-confirmation");
 const overwriteMessage = document.querySelector("#overwrite-title");
 const confirmOverwriteButton = document.querySelector("#confirm-overwrite");
+const keysListElement = document.querySelector("#keys-list");
+const keyCountElement = document.querySelector("#key-count");
 const actionButtons = [
   document.querySelector("#read-button"),
   document.querySelector("#write-button"),
@@ -113,6 +115,41 @@ function requestOverwriteConfirmation(key, value, byteLength) {
   confirmOverwriteButton.focus();
 }
 
+async function loadKeys() {
+  keyCountElement.textContent = "Loading keys…";
+  try {
+    const response = await apiRequest("/v1/keys");
+    const data = await response.json();
+    const keys = data.keys ?? [];
+    keyCountElement.textContent = `${keys.length} key${keys.length !== 1 ? "s" : ""} in database`;
+    if (keys.length === 0) {
+      keysListElement.innerHTML = '<p class="small-note">No keys yet. Write your first key above.</p>';
+      return;
+    }
+    keysListElement.innerHTML = keys
+      .map((key) => `<span class="key-chip" data-key="${escapeHtml(key)}">${escapeHtml(key)}</span>`)
+      .join("");
+    keysListElement.querySelectorAll(".key-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        keyInput.value = chip.dataset.key;
+        dismissOverwrite();
+        lastEtag = null;
+        etagDisplay.hidden = true;
+        void document.querySelector("#read-button").click();
+      });
+    });
+  } catch (error) {
+    keyCountElement.textContent = "Failed to load keys";
+    keysListElement.innerHTML = `<p class="small-note error">${escapeHtml(error instanceof Error ? error.message : String(error))}</p>`;
+  }
+}
+
+function escapeHtml(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
 async function refreshStatus() {
   statusElement.textContent = "Checking";
   statusElement.dataset.state = "";
@@ -129,6 +166,7 @@ async function refreshStatus() {
     statusElement.dataset.state = health.status === "ok" ? "ok" : "error";
     entryCountElement.textContent = new Intl.NumberFormat().format(stats.entries);
     fileSizeElement.textContent = formatBytes(stats.databaseBytes);
+    await loadKeys();
   } catch {
     statusElement.textContent = "Unavailable";
     statusElement.dataset.state = "error";

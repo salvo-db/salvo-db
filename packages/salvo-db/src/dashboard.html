@@ -64,7 +64,7 @@
                 <p class="eyebrow">KEY-VALUE STORE</p>
                 <h2>Record editor</h2>
               </div>
-              <span class="panel-index">01 / 01</span>
+              <span class="panel-index">01 / 02</span>
             </div>
             <label for="record-key">Key</label>
             <input id="record-key" name="key" autocomplete="off" spellcheck="false"
@@ -112,6 +112,15 @@
               </div>
             </dl>
             <a class="docs-link" href="/v1/health">View service health <span aria-hidden="true">→</span></a>
+          </aside>
+
+          <aside class="panel keys" aria-label="All keys in database">
+            <p class="eyebrow">KEYS</p>
+            <h2>All keys</h2>
+            <p id="key-count">Loading keys…</p>
+            <div id="keys-list" class="keys-list"></div>
+            <p class="small-note">Keys can be clicked to read their values.</p>
+            <a class="docs-link" href="/v1/health">Refresh <span aria-hidden="true">→</span></a>
           </aside>
         </section>
       </main>

@@ -236,9 +236,53 @@ h1 {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(250px, 0.8fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.7fr) minmax(180px, 0.7fr);
   gap: 18px;
   margin-top: 18px;
+}
+
+.keys {
+  padding: 27px 25px;
+  background: var(--surface-raised);
+}
+
+.keys-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.key-chip {
+  display: inline-block;
+  padding: 6px 10px;
+  border: 1px solid #52483d;
+  border-radius: 0;
+  color: #e8dfd5;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.key-chip:hover {
+  border-color: var(--orange);
+  background: #282018;
+}
+
+.key-chip:focus-visible {
+  outline: 2px solid var(--orange-light);
+  outline-offset: 2px;
+}
+
+.small-note {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.small-note.error {
+  color: #ff9a83;
 }
 
 .panel {
