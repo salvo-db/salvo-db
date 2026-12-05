@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.5] - 2026-12-05
+
+### Fixed
+
+- **CLI paste-merged commands**: Detect multi-line pasted input and show a clear error instead of silently merging commands into a single SQL query
+- **SQL parser multi-statement guard**: The `sql.js` parser already rejects multi-statement input; the CLI now also prevents pasted multi-line commands from being sent as one query
+
+### Added
+
+- **Paste detection**: When the console receives a line containing newline or carriage-return characters (typical of pasted multi-line text), it prints `Error: Paste detected multiple commands. Please paste one command at a time.` instead of executing
+- **SQL type enforcement tests**: Added coverage for NULL handling, schema type enforcement, and BigInt exact-precision arithmetic
+- **README badges**: npm version badge updated to current release
+
+---
+
 ## [0.3.4] - 2026-12-05
 
 ### Fixed

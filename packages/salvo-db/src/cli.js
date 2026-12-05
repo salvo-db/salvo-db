@@ -242,6 +242,11 @@ export async function runCli(options = {}) {
         break;
       }
 
+      if (line.includes("\n") || line.includes("\r")) {
+        output.write("Error: Paste detected multiple commands. Please paste one command at a time.\n");
+        continue;
+      }
+
       const { command, args } = splitCommand(line);
       if (command.length === 0) {
         continue;
