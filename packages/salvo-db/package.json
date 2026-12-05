@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "salvo-db",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Single-file key-value database with SQL mode, local HTTP service.",
   "type": "module",
   "main": "./src/database.js",
@@ -58,6 +58,3 @@
     "url": "https://github.com/salvo-db/salvo-db/issues"
   }
 }
-
-
-
