@@ -56,3 +56,32 @@ test("createSql executes basic table operations", async (t) => {
 
   await database.close();
 });
+
+test("createSql executes constant SELECT expressions without FROM", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  let result = await execute("SELECT 1;");
+  assert.equal(result.ok, true);
+  assert.equal(result.count, 1);
+  assert.deepEqual(result.rows[0], { "1": 1 });
+
+  result = await execute("SELECT 1 + 2, 'hello', true, null");
+  assert.deepEqual(result.rows[0], {
+    "1 + 2": 3,
+    "'hello'": "hello",
+    "true": true,
+    "null": null,
+  });
+
+  result = await execute("SELECT (2 + 3) * 4");
+  assert.deepEqual(result.rows[0], { "(2 + 3) * 4": 20 });
+
+  await assert.rejects(
+    execute("SELECT 1 / 0"),
+    (e) => e.code === "unsupported_expression",
+  );
+
+  await database.close();
+});

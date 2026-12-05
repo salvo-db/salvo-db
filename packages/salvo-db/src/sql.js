@@ -47,6 +47,113 @@ function splitArgs(argString) {
   return tokens;
 }
 
+function tokenizeExpression(expr) {
+  const tokens = [];
+  const remaining = expr.trim();
+  let i = 0;
+  while (i < remaining.length) {
+    if (/\s/.test(remaining[i])) {
+      i += 1;
+      continue;
+    }
+    const num = remaining.slice(i).match(/^(\d+\.?\d*)/);
+    if (num) {
+      tokens.push({ kind: "number", value: Number(num[1]) });
+      i += num[1].length;
+      continue;
+    }
+    const str = remaining.slice(i).match(/^('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/);
+    if (str) {
+      tokens.push({ kind: "string", value: str[1].slice(1, -1) });
+      i += str[0].length;
+      continue;
+    }
+    const word = remaining.slice(i).match(/^([A-Za-z_][A-Za-z0-9_]*)/);
+    if (word) {
+      const name = word[1].toUpperCase();
+      if (name === "TRUE" || name === "FALSE" || name === "NULL") {
+        tokens.push({ kind: "literal", value: name });
+      } else {
+        throw new SqlError(400, "unsupported_expression", `Unsupported token in expression: "${name}"`);
+      }
+      i += word[0].length;
+      continue;
+    }
+    const op = remaining.slice(i).match(/^([()+\-*/%])/);
+    if (op) {
+      tokens.push({ kind: "operator", value: op[1] });
+      i += op[1].length;
+      continue;
+    }
+    throw new SqlError(400, "unsupported_expression", `Unexpected character in expression: "${remaining[i]}"`);
+  }
+  return tokens;
+}
+
+function parseFactor(tokens, pos) {
+  if (pos >= tokens.length) throw new SqlError(400, "unsupported_expression", "Unexpected end of expression.");
+  const token = tokens[pos];
+  if (token.kind === "number" || token.kind === "string") {
+    return { value: token.value, next: pos + 1 };
+  }
+  if (token.kind === "literal") {
+    const value = token.value === "TRUE" ? true : token.value === "FALSE" ? false : null;
+    return { value, next: pos + 1 };
+  }
+  if (token.kind === "operator" && token.value === "(") {
+    const result = parseAdditive(tokens, pos + 1);
+    if (result.next >= tokens.length || tokens[result.next].value !== ")") {
+      throw new SqlError(400, "unsupported_expression", "Expected closing parenthesis.");
+    }
+    return { value: result.value, next: result.next + 1 };
+  }
+  if (token.kind === "operator" && (token.value === "+" || token.value === "-")) {
+    const result = parseFactor(tokens, pos + 1);
+    const value = token.value === "-" ? -result.value : result.value;
+    return { value, next: result.next };
+  }
+  throw new SqlError(400, "unsupported_expression", `Expected a value at position ${pos}.`);
+}
+
+function parseTerm(tokens, pos) {
+  let result = parseFactor(tokens, pos);
+  while (result.next < tokens.length && tokens[result.next].kind === "operator" && /^[*/%]$/.test(tokens[result.next].value)) {
+    const op = tokens[result.next].value;
+    const right = parseFactor(tokens, result.next + 1);
+    if (op === "*") result.value *= right.value;
+    else if (op === "/") {
+      if (right.value === 0) throw new SqlError(400, "unsupported_expression", "Division by zero.");
+      result.value /= right.value;
+    } else result.value %= right.value;
+    result.next = right.next;
+  }
+  return result;
+}
+
+function parseAdditive(tokens, pos) {
+  let result = parseTerm(tokens, pos);
+  while (result.next < tokens.length && tokens[result.next].kind === "operator" && /^[+-]$/.test(tokens[result.next].value)) {
+    const op = tokens[result.next].value;
+    const right = parseTerm(tokens, result.next + 1);
+    if (op === "+") result.value += right.value;
+    else result.value -= right.value;
+    result.next = right.next;
+  }
+  return result;
+}
+
+function evaluateExpression(expr) {
+  const tokens = tokenizeExpression(expr);
+  const result = parseAdditive(tokens, 0);
+  if (result.next !== tokens.length) {
+    throw new SqlError(400, "unsupported_expression", `Unexpected trailing tokens in expression: "${expr}"`);
+  }
+  if (result.value === true) return true;
+  if (result.value === false) return false;
+  if (result.value === null) return null;
+  return result.value;
+}
+
 function stripOuterParens(value) {
   const trimmed = value.trim();
   if (trimmed.startsWith("(") && trimmed.endsWith(")")) {
@@ -174,10 +281,10 @@ export function createSql(database) {
       const match = trimmed.match(/^DROP\s+TABLE\s+([\w-]+)\s*;?$/i);
       if (match) {
         const table = match[1];
-        await database.delete(schemaKey(table));
-        await database.delete(rowIndexKey(table));
         const indexRaw = await database.get(rowIndexKey(table));
         const count = indexRaw ? Number(indexRaw.toString("utf8")) : 0;
+        await database.delete(schemaKey(table));
+        await database.delete(rowIndexKey(table));
         for (let i = 0; i < count; i += 1) {
           await database.delete(rowKey(table, i));
         }
@@ -185,8 +292,21 @@ export function createSql(database) {
       }
     }
 
+    // SELECT <expr> [, <expr> ...] (no FROM - constant expressions)
+    {
+      const match = trimmed.match(/^SELECT\s+(.+?)\s*;?$/i);
+      if (match && !/FROM\b/i.test(match[1])) {
+        const exprs = match[1].split(",").map((e) => e.trim());
+        const row = {};
+        for (const expr of exprs) {
+          row[expr] = evaluateExpression(expr);
+        }
+        return { ok: true, rows: [row], count: 1 };
+      }
+    }
+
     throw new SqlError(400, "unsupported_statement",
-      "Unsupported SQL statement. Supported: CREATE TABLE, INSERT INTO ... VALUES, SELECT ... FROM, DELETE FROM, DROP TABLE.");
+      "Unsupported SQL statement. Supported: CREATE TABLE, INSERT INTO ... VALUES, SELECT ... FROM, SELECT <expr> (no FROM), DELETE FROM, DROP TABLE.");
   }
 
   return { executeSql };

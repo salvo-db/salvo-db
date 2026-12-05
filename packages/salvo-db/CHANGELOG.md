@@ -1,18 +1,72 @@
-# SALVO DB Changelog
+## [0.3.3] - 2026-12-05
 
-All notable changes to this project will be documented in this file.
+### Fixed
+
+- **CLI console banner mode duplication**: Mode label no longer repeated on every logo row; now displayed once in side panel
+- **CLI help `sql` command**: `help` now shows `sql <query>` when mode is SQL
+- **SQL `SELECT` without `FROM`**: Supports constant expressions with arithmetic (`SELECT 1 + 2`, `SELECT (2+3)*4`)
+- **SQL divide-by-zero**: Throws structured error instead of crashing
+- **DROP TABLE row deletion bug**: Fixes race where row index was read after deletion, causing rows to be skipped
+
+### Added
+
+- **SQL `SELECT` expression evaluation**: `SELECT <expr> [, <expr> ...]` evaluates literals, arithmetic, booleans, and null
+- **`SELECT 1 / 0` guard**: Returns structured error instead of infinite loop
+
+---
+
+## [0.3.2] - 2026-12-04
+
+### Fixed
+
+- **Breaking**: `If-Match: *` on a non-existent key now returns `412` instead of succeeding
+- The race condition on concurrent `GET` → modify → `PUT` cycles is now properly detected and prevented at the database level
+
+### Changed
+
+- **SQL endpoint**: When `database.mode === "sql"`, `/v1/sql` requires no auth; otherwise returns `501` unless Bearer token provided
+- **CLI console**: Made mode-aware (`runCli` loads mode, `renderWelcome`/`renderHelp` show mode-specific commands, new `sql` command handler)
+- Developer Console `sql` command now POSTs `{query}` to `/v1/sql` and prints result/rows
+
+### Added
+
+- ETag/If-Match support for optimistic concurrency control on the HTTP API
+  - `GET /v1/kv/<key>` now returns an `ETag` header
+  - `PUT /v1/kv/<key>` accepts `If-Match` header for conditional writes
+  - `If-Match: *` requires the resource to exist
+  - `If-Match: W/"<etag>"` succeeds only if the current value matches
+  - Returns `412 Precondition Failed` when condition not met
+- New atomic `database.putIf(key, value, matches)` method for conditional writes
+- ETag exposed in CORS headers (`Access-Control-Expose-Headers: etag`)
+- Initial release documentation and dashboards
+
+### Security
+
+- ETag uses weak hash (`W/"..."`) to prevent cache-poisoning attacks
+- If-Match validation happens atomically inside the write queue, not as a pre-check
+
+---
+
+## [0.3.1] - 2026-12-04
+
+### Added
+
+- **SQL mode**: sidecar `<db>.mode.json` with `{"mode":"sql","version":1}`; init asks KV vs SQL mode; server returns mode in `/v1/stats`
+- **Developer Console command enhancements**: `sql <query>` command; mode-aware help; mode label in banner
+
+---
 
 ## [0.2.0] - 2026-12-04
 
 ### Added
 
-- **ETag/If-Match support** for optimistic concurrency control on the HTTP API
-  - `GET /v1/kv/<key>` now returns an `ETag` header (weak SHA-256 hash of the value)
+- ETag/If-Match support for optimistic concurrency control on the HTTP API
+  - `GET /v1/kv/<key>` now returns an `ETag` header
   - `PUT /v1/kv/<key>` accepts `If-Match` header for conditional writes
   - `If-Match: *` requires the resource to exist
-  - `If-Match: W/"<etag>"` succeeds only if the current value matches the provided ETag
+  - `If-Match: W/"<etag>"` succeeds only if the current value matches
   - Returns `412 Precondition Failed` when the condition is not met
-- New atomic `database.putIf(key, value, matches)` method for conditional writes evaluated inside the serialized write queue
+- New atomic `database.putIf(key, value, matches)` method for conditional writes
 - ETag exposed in CORS headers (`Access-Control-Expose-Headers: etag`)
 - Initial release documentation and dashboards
 
@@ -31,6 +85,16 @@ All notable changes to this project will be documented in this file.
 
 - ETag uses weak hash (`W/"..."`) to prevent cache-poisoning attacks
 - If-Match validation happens atomically inside the write queue, not as a pre-check
+
+---
+
+## [0.1.6] - 2026-XX-XX
+
+- Initial release with encrypted single-file key-value store
+- Local HTTP service with dashboard
+- AES-256-GCM encryption with split-key support
+- Developer Console CLI
+- SQL endpoint (placeholder)
 
 ---
 

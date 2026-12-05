@@ -70,6 +70,7 @@ function fit(value, width) {
 
 function renderWelcome(databasePath, baseUrl, color, terminalWidth, mode) {
   const width = Math.max(30, Math.min(76, terminalWidth - 2));
+  const modeLabel = mode === "sql" ? "SQL" : "KV";
   const sidePanel = [
     paint("SALVO DB", `${colors.orange}${colors.bold}`, color),
     paint("DEVELOPER CONSOLE", colors.bold, color),
@@ -78,11 +79,11 @@ function renderWelcome(databasePath, baseUrl, color, terminalWidth, mode) {
     "API       VERSION 1",
     "SERVICE   LOCAL",
     "DASHBOARD AVAILABLE",
+    paint(`MODE      ${modeLabel}`, `${colors.purple}${colors.bold}`, color),
   ];
-  const modeLabel = mode === "sql" ? "SQL" : "KV";
   const mark = width >= 64
     ? logoRows.map((row, index) =>
-        `${paint(row.padEnd(28), colors.orange, color)}  ${sidePanel[index] ?? ""}  ${paint(modeLabel, colors.purple, color)}`,
+        `${paint(row.padEnd(28), colors.orange, color)}  ${sidePanel[index] ?? ""}`,
       )
     : [
         ...logoRows.map((row) => paint(row, colors.orange, color)),
@@ -251,7 +252,7 @@ export async function runCli(options = {}) {
 
       try {
         if (command === "help") {
-          output.write(`${renderHelp(color, version)}\n`);
+          output.write(`${renderHelp(color, version, mode)}\n`);
         } else if (command === "version" || command === "--version" || command === "-v") {
           output.write(`\n  SALVO DB v${version}\n`);
         } else if (command === "status") {
