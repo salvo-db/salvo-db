@@ -509,4 +509,6 @@ test("auth persists across server restart via key-based storage", async (t) => {
   });
   assert.equal(login.status, 200);
   assert.ok((await login.json()).token);
+
+  await service.close();
 });
