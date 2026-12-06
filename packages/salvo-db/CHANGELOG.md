@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.6] - 2026-12-06
+
+### Fixed
+
+- **Auth O(n) array scan vulnerability**: `findUser` in `src/auth.js` was iterating over `database.users` array in memory. Now uses direct key-based lookup via `database.get("user:<name>")` — O(1) instead of O(n), eliminating OOM risk at scale
+
+### Changed
+
+- **User storage**: Users stored as individual keys `user:<lowercase-name>` in the database instead of a single `users` array; enables fast lookups and scales to millions of users
+- `registerUser` now uses `database.put()` with serialized JSON; `loginUser`/`findUser` use `database.get()`
+
+---
+
 ## [0.3.5] - 2026-12-05
 
 ### Fixed

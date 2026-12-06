@@ -49,7 +49,6 @@ export async function startDatabaseServer(options = {}) {
   const database = await FileDatabase.open(databasePath, {
     keyPath: options.keyPath ?? process.env.SALVO_DB_KEY_FILE,
   });
-  database.users = database.users ?? [];
   const mode = await loadMode(databasePath);
   database.mode = mode;
 

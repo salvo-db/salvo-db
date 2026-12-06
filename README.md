@@ -2,7 +2,7 @@
 
 [![License: Custom](https://img.shields.io/badge/License-Custom-yellow.svg)](packages/salvo-db/LICENSE)
 [![Node.js >=22](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org/)
-[![npm](https://img.shields.io/badge/npm-0.3.5-blue.svg)](https://www.npmjs.com/package/salvo-db)
+[![npm](https://img.shields.io/badge/npm-0.3.6-blue.svg)](https://www.npmjs.com/package/salvo-db)
 
 SALVO DB is a JavaScript ES module package for a **single-file key-value database**
 with SQL mode, local HTTP service, and Developer Console. Zero runtime dependencies.

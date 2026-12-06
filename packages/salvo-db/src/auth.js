@@ -4,7 +4,7 @@ import { sign, verify } from "./jwt.js";
 const JWT_TTL_SECONDS = 60 * 60 * 24 * 7;
 
 function hashPassword(password, salt) {
-  return createHmac("sha256", `${salt}:${password}`).update().digest("hex");
+  return createHmac("sha256", salt).update(password).digest("hex");
 }
 
 export class AuthError extends Error {
@@ -15,11 +15,30 @@ export class AuthError extends Error {
   }
 }
 
+function userKey(name) {
+  return `user:${name.trim().toLowerCase()}`;
+}
+
+function parseUser(raw) {
+  try {
+    return JSON.parse(raw.toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
+
 export function createAuth(database, options = {}) {
   const secret = options.secret ?? randomBytes(32).toString("hex");
 
   async function findUser(name) {
-    return database.users.find((user) => user.name.toLowerCase() === name.toLowerCase());
+    if (typeof name !== "string") {
+      return undefined;
+    }
+    const raw = await database.get(userKey(name));
+    if (!raw) {
+      return undefined;
+    }
+    return parseUser(raw);
   }
 
   async function registerUser(request) {
@@ -36,8 +55,11 @@ export function createAuth(database, options = {}) {
     const salt = randomBytes(16).toString("hex");
     const passwordHash = hashPassword(password, salt);
     const user = { name: name.trim(), passwordHash, salt, createdAt: Date.now() };
-    await database.users.push(user);
-    return { user };
+    await database.put(userKey(user.name), Buffer.from(JSON.stringify(user)));
+    return {
+      user: { name: user.name, createdAt: user.createdAt },
+      ...issueToken(user),
+    };
   }
 
   async function loginUser(request) {

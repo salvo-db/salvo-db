@@ -385,8 +385,128 @@ test("encryption init prompts for a key workflow and generates a local key", asy
     0,
     Buffer.concat(errorChunks).toString("utf8"),
   );
-  assert.match(output, /AES-256-GCM/);
+assert.match(output, /AES-256-GCM/);
   assert.match(output, /Generate a new local key/);
   assert.match(output, /EXPERIMENTAL split key/);
   assert.equal((await readFile(keyPath)).byteLength, 32);
+});
+
+test("auth register creates user and returns token", async (t) => {
+  const { baseUrl } = await startTestServer(t);
+
+  const register = await fetch(`${baseUrl}/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "alice", password: "secret123" }),
+  });
+  assert.equal(register.status, 201);
+  const body = await register.json();
+  assert.ok(body.user);
+  assert.equal(body.user.name, "alice");
+  assert.ok(!("passwordHash" in body.user));
+  assert.ok(!("salt" in body.user));
+  assert.ok(body.token && typeof body.token === "string");
+});
+
+test("auth register rejects duplicate username", async (t) => {
+  const { baseUrl } = await startTestServer(t);
+
+  await fetch(`${baseUrl}/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "bob", password: "secret123" }),
+  });
+
+  const second = await fetch(`${baseUrl}/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "bob", password: "different" }),
+  });
+  assert.equal(second.status, 409);
+  assert.equal((await second.json()).error.code, "username_exists");
+});
+
+test("auth login succeeds with correct credentials and fails with wrong password", async (t) => {
+  const { baseUrl } = await startTestServer(t);
+
+  await fetch(`${baseUrl}/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "charlie", password: "password123" }),
+  });
+
+  const login = await fetch(`${baseUrl}/v1/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "charlie", password: "password123" }),
+  });
+  assert.equal(login.status, 200);
+  const loginBody = await login.json();
+  assert.ok(loginBody.token && typeof loginBody.token === "string");
+
+  const badLogin = await fetch(`${baseUrl}/v1/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "charlie", password: "wrong" }),
+  });
+  assert.equal(badLogin.status, 401);
+  assert.equal((await badLogin.json()).error.code, "invalid_credentials");
+});
+
+test("auth case-insensitive username lookup", async (t) => {
+  const { baseUrl } = await startTestServer(t);
+
+  await fetch(`${baseUrl}/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "UserName", password: "secret123" }),
+  });
+
+  const loginLower = await fetch(`${baseUrl}/v1/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "username", password: "secret123" }),
+  });
+  assert.equal(loginLower.status, 200);
+  assert.ok((await loginLower.json()).token);
+
+  const loginUpper = await fetch(`${baseUrl}/v1/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "USERNAME", password: "secret123" }),
+  });
+  assert.equal(loginUpper.status, 200);
+  assert.ok((await loginUpper.json()).token);
+});
+
+test("auth persists across server restart via key-based storage", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "salvo-db-auth-persist-"));
+  const databasePath = join(directory, "salvo.db");
+  const keyPath = join(directory, "salvo.db.key");
+  t.after(() => rm(directory, { recursive: true, force: true }));
+
+  await FileDatabase.initializeKey(databasePath, { keyPath });
+
+  // First server instance: register user
+  let service = await startDatabaseServer({ databasePath, keyPath, port: 0 });
+  const baseUrl = `http://127.0.0.1:${service.server.address().port}`;
+
+  await fetch(`${baseUrl}/v1/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "persistent", password: "secret123" }),
+  });
+  await service.close();
+
+  // Second server instance: login should work (user stored in DB)
+  service = await startDatabaseServer({ databasePath, keyPath, port: 0 });
+  const baseUrl2 = `http://127.0.0.1:${service.server.address().port}`;
+
+  const login = await fetch(`${baseUrl2}/v1/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "persistent", password: "secret123" }),
+  });
+  assert.equal(login.status, 200);
+  assert.ok((await login.json()).token);
 });
