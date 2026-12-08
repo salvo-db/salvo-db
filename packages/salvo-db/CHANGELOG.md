@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.7] - 2026-12-08
+
+### Added
+
+- **Complex SQL queries**: `src/sql.js` now supports `WHERE` clauses with comparison operators (`=`, `!=`, `<>`, `<`, `>`, `<=`, `>=`), boolean logic (`AND`, `OR`), `ORDER BY` column sorting (ASC/DESC), and `LIMIT` result paging
+- **SQL WHERE**: Filter rows by column comparisons against literal values (strings, numbers, booleans, null)
+- **SQL ORDER BY**: Sort SELECT results by any column in ascending or descending order
+- **SQL LIMIT**: Restrict result set size with `LIMIT N`
+
 ## [0.3.6] - 2026-12-06
 
 ### Fixed

@@ -146,3 +146,113 @@ test("createSql executes constant SELECT expressions without FROM", async (t) =>
 
   await database.close();
 });
+
+test("createSql supports WHERE clause with comparisons", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  await execute("CREATE TABLE users (id INTEGER, name TEXT, age INTEGER)");
+  await execute("INSERT INTO users VALUES (1, 'Alice', 30)");
+  await execute("INSERT INTO users VALUES (2, 'Bob', 25)");
+  await execute("INSERT INTO users VALUES (3, 'Carol', 40)");
+
+  let result = await execute("SELECT name FROM users WHERE age > 28");
+  assert.equal(result.ok, true);
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.rows.map((r) => r.name), ["Alice", "Carol"]);
+
+  result = await execute("SELECT name FROM users WHERE name != 'Carol'");
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.rows.map((r) => r.name), ["Alice", "Bob"]);
+
+  result = await execute("SELECT name FROM users WHERE id = 2");
+  assert.equal(result.count, 1);
+  assert.equal(result.rows[0].name, "Bob");
+
+  await database.close();
+});
+
+test("createSql supports WHERE with AND/OR logic", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  await execute("CREATE TABLE users (id INTEGER, name TEXT, age INTEGER)");
+  await execute("INSERT INTO users VALUES (1, 'Alice', 30)");
+  await execute("INSERT INTO users VALUES (2, 'Bob', 25)");
+  await execute("INSERT INTO users VALUES (3, 'Carol', 40)");
+
+  let result = await execute("SELECT name FROM users WHERE age > 26 AND name != 'Carol'");
+  assert.equal(result.count, 1);
+  assert.equal(result.rows[0].name, "Alice");
+
+  result = await execute("SELECT name FROM users WHERE age < 27 OR name = 'Carol'");
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.rows.map((r) => r.name), ["Bob", "Carol"]);
+
+  await database.close();
+});
+
+test("createSql supports ORDER BY", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  await execute("CREATE TABLE users (id INTEGER, name TEXT, age INTEGER)");
+  await execute("INSERT INTO users VALUES (1, 'Alice', 30)");
+  await execute("INSERT INTO users VALUES (2, 'Bob', 25)");
+  await execute("INSERT INTO users VALUES (3, 'Carol', 40)");
+
+  let result = await execute("SELECT name FROM users ORDER BY age DESC");
+  assert.equal(result.count, 3);
+  assert.deepEqual(result.rows.map((r) => r.name), ["Carol", "Alice", "Bob"]);
+
+  result = await execute("SELECT name FROM users ORDER BY age ASC");
+  assert.deepEqual(result.rows.map((r) => r.name), ["Bob", "Alice", "Carol"]);
+
+  await database.close();
+});
+
+test("createSql supports LIMIT", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  await execute("CREATE TABLE users (id INTEGER, name TEXT, age INTEGER)");
+  await execute("INSERT INTO users VALUES (1, 'Alice', 30)");
+  await execute("INSERT INTO users VALUES (2, 'Bob', 25)");
+  await execute("INSERT INTO users VALUES (3, 'Carol', 40)");
+
+  let result = await execute("SELECT name FROM users ORDER BY age DESC LIMIT 1");
+  assert.equal(result.count, 1);
+  assert.equal(result.rows[0].name, "Carol");
+
+  result = await execute("SELECT name FROM users ORDER BY age ASC LIMIT 2");
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.rows.map((r) => r.name), ["Bob", "Alice"]);
+
+  await database.close();
+});
+
+test("createSql supports combined WHERE, ORDER BY, LIMIT", async (t) => {
+  const { database } = await createHarness(t);
+  const sql = createSql(database);
+  const execute = (query) => sql.executeSql({ body: { query } });
+
+  await execute("CREATE TABLE users (id INTEGER, name TEXT, age INTEGER)");
+  await execute("INSERT INTO users VALUES (1, 'Alice', 30)");
+  await execute("INSERT INTO users VALUES (2, 'Bob', 25)");
+  await execute("INSERT INTO users VALUES (3, 'Carol', 40)");
+  await execute("INSERT INTO users VALUES (4, 'Dave', 35)");
+
+  const result = await execute("SELECT id, name FROM users WHERE age >= 30 ORDER BY age DESC LIMIT 2");
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.rows, [
+    { id: 3, name: "Carol" },
+    { id: 4, name: "Dave" },
+  ]);
+
+  await database.close();
+});
+
