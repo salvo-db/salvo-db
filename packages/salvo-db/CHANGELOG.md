@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.8] - 2026-12-08
+
+### Changed
+
+- **Dashboard redesign**: `src/dashboard.css` overhauled with design tokens, refined dark theme, improved accessibility (focus rings, reduced motion support), responsive layout, and polished component styling
+
 ## [0.3.7] - 2026-12-08
 
 ### Added
